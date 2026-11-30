@@ -43,7 +43,7 @@ function safeCapturedRequests(log) {
 }
 
 function capturePageGame(gameName) {
-  const selectors = { queens: "#queens-game-board", tango: "#tango-cell-0", zip: "[data-cell-idx]", patches: "[data-cell-idx]", wend: "[data-game-content-root]" };
+  const selectors = { queens: "#queens-game-board", tango: "#tango-cell-0", zip: "[data-cell-idx]", patches: "[data-cell-idx]", wend: "[data-game-content-root]", sumbreak: "[data-numo-index]" };
   if (!selectors[gameName]) return null;
   const board = document.querySelector(selectors[gameName]);
   if (!board) return null;
@@ -61,7 +61,7 @@ function capturePageGame(gameName) {
 // actions (which pause timers, cancel jobs, and require a prior board move).
 async function requestNativeGameSave() {
   const route = location.pathname.match(/^\/games\/(?:view\/)?([^/]+)/)?.[1];
-  const selectors = { queens: "#queens-game-board", tango: "#tango-cell-0", zip: "[data-cell-idx]", patches: "[data-cell-idx]", wend: "[data-game-content-root]" };
+  const selectors = { queens: "#queens-game-board", tango: "#tango-cell-0", zip: "[data-cell-idx]", patches: "[data-cell-idx]", wend: "[data-game-content-root]", sumbreak: "[data-numo-index]" };
   const board = selectors[route] && document.querySelector(selectors[route]);
   if (!board) return false;
   let fiber = board[Object.keys(board).find(key => key.startsWith("__reactFiber$"))];
@@ -218,10 +218,10 @@ function capturePagePuzzleSource() {
       && /miniSudokuGamePuzzle|blueprintGamePuzzle|pinpointGamePuzzle|crossClimbGamePuzzle/.test(text));
   if (embedded.length) return embedded.slice(0, 6).join("\n");
   const reactKeyPattern = /^__react(?:Props|Fiber)\$/;
-  const gamePuzzleKeyPattern = /blueprintGamePuzzle|pinpointGamePuzzle|crossClimbGamePuzzle|miniSudokuGamePuzzle|wendGamePuzzle|solutionWords|puzzleLetters|rungs/;
+  const gamePuzzleKeyPattern = /blueprintGamePuzzle|pinpointGamePuzzle|crossClimbGamePuzzle|miniSudokuGamePuzzle|wendGamePuzzle|numoGamePuzzle|solutionWords|puzzleLetters|rungs/;
   const answerKeyPattern = /solutions?|answer|category/;
   const clueKeyPattern = /clues?/;
-  const puzzleSourcePattern = /blueprintGamePuzzle|pinpointGamePuzzle|crossClimbGamePuzzle|miniSudokuGamePuzzle|wendGamePuzzle|"solutions?"\s*:|"answer"\s*:|solutionWords|puzzleLetters|rungs/;
+  const puzzleSourcePattern = /blueprintGamePuzzle|pinpointGamePuzzle|crossClimbGamePuzzle|miniSudokuGamePuzzle|wendGamePuzzle|numoGamePuzzle|"solutions?"\s*:|"answer"\s*:|solutionWords|puzzleLetters|rungs/;
   const MAX_SCAN_ELEMENTS = 4000;
   const MAX_INSPECTED = 40000;
   const MAX_SCAN_DEPTH = 64;
@@ -396,7 +396,7 @@ async function primeCapture(tabId, url) {
 
 function rememberPuzzleSource(tabId, text) {
   if (typeof text !== "string" || text.length > 4 * 1024 * 1024) return;
-  const matched = text.match(/blueprintGamePuzzle|pinpointGamePuzzle|crossClimbGamePuzzle|miniSudokuGamePuzzle|wendGamePuzzle|"solutions?"\s*:|"answer"\s*:|solutionWords|puzzleLetters|rungs/);
+  const matched = text.match(/blueprintGamePuzzle|pinpointGamePuzzle|crossClimbGamePuzzle|miniSudokuGamePuzzle|wendGamePuzzle|numoGamePuzzle|"solutions?"\s*:|"answer"\s*:|solutionWords|puzzleLetters|rungs/);
   if (!matched) return;
   debug("puzzle source", tabId, "len", text.length, "marker", matched[0]);
   const cutoff = Date.now() - 15 * 60 * 1000;
@@ -471,7 +471,7 @@ async function handleMessage(message, sender) {
         });
         debug("sources scan done", tabId, (results || []).length);
         for (const result of results || []) {
-          if (result?.result && !/blueprintGamePuzzle|pinpointGamePuzzle|crossClimbGamePuzzle|miniSudokuGamePuzzle|wendGamePuzzle|solutionWords|puzzleLetters|rungs/.test(result.result)) {
+          if (result?.result && !/blueprintGamePuzzle|pinpointGamePuzzle|crossClimbGamePuzzle|miniSudokuGamePuzzle|wendGamePuzzle|numoGamePuzzle|solutionWords|puzzleLetters|rungs/.test(result.result)) {
             debug("scan peek", tabId, String(result.result).slice(0, 220));
           }
           rememberPuzzleSource(tabId, result.result);
@@ -653,7 +653,7 @@ chrome.tabs?.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (!changeInfo.url && changeInfo.status !== "loading") return;
   if (/^https:\/\/www\.linkedin\.com\/games\//.test(url)) {
     syncPuzzleRoute(tabId, url);
-    if (/^https:\/\/www\.linkedin\.com\/games\/(?:view\/)?(?:pinpoint|crossclimb|wend|queens|tango|zip|patches|mini-sudoku)(?:\/|[?#]|$)/.test(url)) {
+    if (/^https:\/\/www\.linkedin\.com\/games\/(?:view\/)?(?:pinpoint|crossclimb|wend|queens|tango|zip|patches|mini-sudoku|sumbreak)(?:\/|[?#]|$)/.test(url)) {
       // Content-script URL matches do not run on feed → game SPA navigation.
       if (changeInfo.url) {
         void chrome.scripting.executeScript({

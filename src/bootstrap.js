@@ -4,7 +4,7 @@
   if (globalThis.LinkedInPuzzleBootstrap) return;
 
   // Capture the native initial save before the board finishes mounting.
-  const isGamePath = /^\/games\/(?:view\/)?(?:pinpoint|crossclimb|wend|queens|tango|zip|mini-sudoku|patches)(?:\/|$)/.test(location.pathname);
+  const isGamePath = /^\/games\/(?:view\/)?(?:pinpoint|crossclimb|wend|queens|tango|zip|mini-sudoku|patches|sumbreak)(?:\/|$)/.test(location.pathname);
   if (!isGamePath) return;
 
   if (window.top === window) {
@@ -25,6 +25,7 @@
     "pinpointGamePuzzle",
     "crossClimbGamePuzzle",
     "wendGamePuzzle",
+    "numoGamePuzzle",
     "miniSudokuGamePuzzle",
     '"solutions"',
     '"solution"',

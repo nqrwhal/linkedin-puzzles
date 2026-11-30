@@ -84,3 +84,44 @@ test("Mini Sudoku omits givens and uses the delivered values", () => {
   assert.deepEqual(sudokuState({ gridRowSize: 2, gridColSize: 2, solution: [1,2,2,1], presetCellIdxes: [0,3] }),
     { miniSudokuGameState: [{ cellIdx: 1, cellContentUnion: { cellValue: 2 } }, { cellIdx: 2, cellContentUnion: { cellValue: 2 } }] });
 });
+
+
+test("Sumbreak solves LinkedIn puzzle 13 into one final tile", () => {
+  const { sumbreakSave } = require("../src/requests.js");
+  const number = (number) => ({ cellType: "NumoCellType_NUMBER", cellSteamType: "NumoCellSteamType_UNKNOWN", number });
+  const multiply = (operand) => ({ cellType: "NumoCellType_WILDCARD", cellSteamType: "NumoCellSteamType_UNKNOWN",
+    wildcard: { operation: "NumoWildcardOperation_MULTIPLY", operand } });
+  const puzzle = { numoGamePuzzle: { gridRows: 4, gridCols: 4, cells: [
+    number(2), multiply(2), number(4), number(8),
+    multiply(2), number(2), number(8), number(256),
+    number(1), number(4), number(16), multiply(4),
+    number(1), number(1), multiply(4), number(8),
+  ] } };
+  const template = contract("13");
+  template.requestedArguments.payload.gameTypeId = "9";
+  for (const states of [template.states, template.requestedArguments.states]) {
+    states[2].key = "numoBoardStateBinding";
+    states.push({ key: "gameBoardTimeElapsed", value: { type: "bigint", value: "0" } });
+  }
+  const started = Date.now();
+  const result = sumbreakSave({ gameUrn: { gameTypeId: "9", puzzleId: "13" }, puzzle }, template, 2000);
+  assert.ok(Date.now() - started < 1800);
+  for (const states of [result.states, result.requestedArguments.states]) {
+    const board = states.find((entry) => entry.key === "numoBoardStateBinding").value;
+    assert.equal(board.length, 16);
+    assert.deepEqual(board.filter((cell) => cell !== "EMPTY"), ["512"]);
+    assert.equal(states.find((entry) => entry.key === "gameBoardTimeElapsed").value.value, "2000");
+  }
+});
+
+test("Sumbreak rejects invalid and unsolvable boards", () => {
+  const { sumbreakSave } = require("../src/requests.js");
+  const number = (number) => ({ cellType: "NumoCellType_NUMBER", cellSteamType: "NumoCellSteamType_UNKNOWN", number });
+  const base = { gameUrn: { gameTypeId: "9", puzzleId: "-1" }, puzzle: { numoGamePuzzle: { gridRows: 1, gridCols: 2,
+    cells: [number(2), number(4)] } } };
+  const template = contract("-1");
+  template.requestedArguments.payload.gameTypeId = "9";
+  for (const states of [template.states, template.requestedArguments.states]) states[2].key = "numoBoardStateBinding";
+  assert.throws(() => sumbreakSave(base, template), /no solution/);
+  assert.throws(() => sumbreakSave({ ...base, puzzle: { numoGamePuzzle: { gridRows: 1, gridCols: 2, cells: [number(2)] } } }, template), /dimensions/);
+});

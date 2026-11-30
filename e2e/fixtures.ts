@@ -1,19 +1,19 @@
 import { expect } from 'e2e';
 import type { Browser } from '@e2e-dev/web';
 
-export const games = ['pinpoint', 'crossclimb', 'mini-sudoku', 'queens', 'tango', 'zip', 'patches', 'wend'] as const;
+export const games = ['pinpoint', 'crossclimb', 'mini-sudoku', 'queens', 'tango', 'zip', 'patches', 'wend', 'sumbreak'] as const;
 export type Game = typeof games[number];
-const ids: Record<Game, string> = { pinpoint: '1', crossclimb: '2', 'mini-sudoku': '7', queens: '3', tango: '5', zip: '6', patches: '8', wend: '4' };
+const ids: Record<Game, string> = { pinpoint: '1', crossclimb: '2', 'mini-sudoku': '7', queens: '3', tango: '5', zip: '6', patches: '8', wend: '4', sumbreak: '9' };
 const selectors: Record<Game, string> = { pinpoint: '<input aria-label="Guess the category...">',
   crossclimb: '<div class="crossclimb-board"><button>Check</button></div>',
   'mini-sudoku': '<div class="sudoku-grid"><button>Check</button></div>',
   queens: '<div id="queens-game-board">Queens board</div>', tango: '<div id="tango-cell-0">Tango board</div>',
   zip: '<div data-cell-idx="0">Zip board</div>', patches: '<div data-cell-idx="0">Patches board</div>',
-  wend: '<div data-game-content-root>Wend board</div>' };
+  wend: '<div data-game-content-root>Wend board</div>', sumbreak: '<div data-numo-index="0">Sumbreak board</div>' };
 const boardKeys: Partial<Record<Game, string>> = { queens: 'queensBoardStateBinding', tango: 'tangoBoardStateBinding',
-  zip: 'zipGamePathBinding', patches: 'patchesBoardStateBinding', wend: 'wendBoardStateBinding' };
+  zip: 'zipGamePathBinding', patches: 'patchesBoardStateBinding', wend: 'wendBoardStateBinding', sumbreak: 'numoBoardStateBinding' };
 const boards: Partial<Record<Game, string[]>> = { queens: ['QUEEN', 'EMPTY', 'EMPTY', 'QUEEN'],
-  tango: ['ZERO', 'ONE', 'ONE', 'ZERO'], zip: ['0', '1', '3', '2'], patches: ['0_1', '2_3'], wend: ['0_1', '2_3'] };
+  tango: ['ZERO', 'ONE', 'ONE', 'ZERO'], zip: ['0', '1', '3', '2'], patches: ['0_1', '2_3'], wend: ['0_1', '2_3'], sumbreak: ['EMPTY', '4'] };
 const puzzles: Record<Game, unknown> = {
   pinpoint: { pinpointGamePuzzle: { solution: 'Fruits' } },
   crossclimb: { crossClimbGamePuzzle: { rungs: [{ solutionRungIndex: 2, clue: 'Animal', word: 'CATS' },
@@ -25,6 +25,8 @@ const puzzles: Record<Game, unknown> = {
   zip: { trailGamePuzzle: { gridSize: 2, solution: [0, 1, 3, 2] } },
   patches: { patchesGamePuzzle: { gridRows: 2, gridCols: 2, solution: [{ cellIdxes: [0, 1] }, { cellIdxes: [2, 3] }] } },
   wend: { wendGamePuzzle: { puzzleLetters: ['C', 'A', 'T', 'S'], solutionWords: [{ sequencingIndex: [0, 1] }, { sequencingIndex: [2, 3] }] } },
+  sumbreak: { numoGamePuzzle: { gridRows: 1, gridCols: 2, cells: [0, 1].map(() =>
+    ({ cellType: 'NumoCellType_NUMBER', cellSteamType: 'NumoCellSteamType_UNKNOWN', number: 2 })) } },
 };
 
 function template(game: Game) {

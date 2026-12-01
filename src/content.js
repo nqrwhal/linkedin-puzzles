@@ -10,7 +10,7 @@
   const parsers = globalThis.LinkedInPuzzleParsers;
   const requests = globalThis.LinkedInGameRequests;
   const games = { pinpoint: "Pinpoint", crossclimb: "Crossclimb", queens: "Queens", tango: "Tango",
-    zip: "Zip", patches: "Patches", wend: "Wend", "mini-sudoku": "Mini Sudoku" };
+    zip: "Zip", patches: "Patches", wend: "Wend", "mini-sudoku": "Mini Sudoku", sumbreak: "Sumbreak" };
   const voyagerIds = { pinpoint: "1", crossclimb: "2", "mini-sudoku": "7" };
   const pendingKey = "llsPendingRequest";
   const recoveryKey = "llsRequestRecovery";

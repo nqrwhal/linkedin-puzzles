@@ -66,6 +66,117 @@
       paths.map((path) => path.join("_")), elapsedMs);
   }
 
+
+  function sumbreakSave(game, template, elapsedMs) {
+    const puzzle = game?.puzzle?.numoGamePuzzle;
+    if (game?.gameUrn?.gameTypeId !== "9" || !puzzle) throw new Error("Sumbreak puzzle data is unavailable.");
+    const board = solveSumbreak(puzzle);
+    return completedSave(game, template, "numoBoardStateBinding", board, elapsedMs);
+  }
+
+  function sumbreakCell(cell) {
+    if (cell?.cellType === "NumoCellType_EMPTY") return "E";
+    if (cell?.cellType === "NumoCellType_NUMBER" && Number.isSafeInteger(cell.number) && cell.number >= 1) return `N${cell.number}`;
+    const wildcard = cell?.wildcard;
+    if (cell?.cellType === "NumoCellType_WILDCARD" && Number.isSafeInteger(wildcard?.operand)) {
+      if (wildcard.operation === "NumoWildcardOperation_MULTIPLY") return `M${wildcard.operand}`;
+      if (wildcard.operation === "NumoWildcardOperation_ADD") return `A${wildcard.operand}`;
+    }
+    throw new Error("Sumbreak delivered an invalid cell.");
+  }
+
+  function mergedSumbreakCell(source, destination) {
+    const sourceNumber = source.startsWith("N") ? Number(source.slice(1)) : null;
+    const destinationNumber = destination.startsWith("N") ? Number(destination.slice(1)) : null;
+    if (sourceNumber !== null && destinationNumber !== null) {
+      return sourceNumber === destinationNumber ? sourceNumber + destinationNumber : null;
+    }
+    const wildcard = sourceNumber !== null ? destination : source;
+    const number = sourceNumber !== null ? sourceNumber : destinationNumber;
+    if (number === null || !(wildcard.startsWith("M") || wildcard.startsWith("A"))) return null;
+    const operand = Number(wildcard.slice(1));
+    const result = wildcard.startsWith("M") ? number * operand : number + operand;
+    return Number.isSafeInteger(result) && result >= 1 ? result : null;
+  }
+
+  function connectedSumbreakCells(cells, width) {
+    const occupied = cells.flatMap((cell, index) => cell === "E" ? [] : [index]);
+    if (occupied.length < 2) return true;
+    const seen = new Set([occupied[0]]);
+    const stack = [occupied[0]];
+    while (stack.length) {
+      const index = stack.pop();
+      for (const neighbor of [index - width, index + width, index % width ? index - 1 : -1, (index + 1) % width ? index + 1 : -1]) {
+        if (neighbor < 0 || neighbor >= cells.length || cells[neighbor] === "E" || seen.has(neighbor)) continue;
+        seen.add(neighbor);
+        stack.push(neighbor);
+      }
+    }
+    return seen.size === occupied.length;
+  }
+
+  function solveSumbreak(puzzle) {
+    const rows = puzzle.gridRows;
+    const width = puzzle.gridCols;
+    if (!Number.isInteger(rows) || rows < 1 || !Number.isInteger(width) || width < 1
+      || !Array.isArray(puzzle.cells) || puzzle.cells.length !== rows * width) {
+      throw new Error("Sumbreak delivered invalid board dimensions.");
+    }
+    const initial = puzzle.cells.map(sumbreakCell);
+    const deadline = Date.now() + 1800;
+    const memo = new Set();
+    let nodes = 0;
+
+    function search(cells) {
+      nodes += 1;
+      if ((nodes & 1023) === 0 && Date.now() > deadline) throw new Error("Sumbreak solver could not find a solution quickly enough.");
+      const occupied = cells.reduce((count, cell) => count + (cell === "E" ? 0 : 1), 0);
+      if (occupied === 1) {
+        const last = cells.find((cell) => cell !== "E");
+        return last?.startsWith("N") ? [] : null;
+      }
+      const key = cells.join(",");
+      if (memo.has(key)) return null;
+      if (!connectedSumbreakCells(cells, width)) {
+        memo.add(key);
+        return null;
+      }
+      const moves = [];
+      for (let source = 0; source < cells.length; source += 1) {
+        if (cells[source] === "E") continue;
+        for (const destination of [source - width, source + width, source % width ? source - 1 : -1, (source + 1) % width ? source + 1 : -1]) {
+          if (destination < 0 || destination >= cells.length || cells[destination] === "E") continue;
+          const merged = mergedSumbreakCell(cells[source], cells[destination]);
+          if (merged !== null) moves.push({ source, destination, merged });
+        }
+      }
+      moves.sort((a, b) => {
+        const aPair = cells[a.source].startsWith("N") && cells[a.destination].startsWith("N");
+        const bPair = cells[b.source].startsWith("N") && cells[b.destination].startsWith("N");
+        return (aPair === bPair ? 0 : aPair ? -1 : 1) || b.merged - a.merged;
+      });
+      for (const move of moves) {
+        const next = cells.slice();
+        next[move.source] = "E";
+        next[move.destination] = `N${move.merged}`;
+        const solution = search(next);
+        if (solution) return [move, ...solution];
+      }
+      memo.add(key);
+      return null;
+    }
+
+
+    const solution = search(initial);
+    if (!solution) throw new Error("Sumbreak board has no solution the solver could find.");
+    let cells = initial.slice();
+    for (const move of solution) {
+      cells[move.source] = "E";
+      cells[move.destination] = `N${move.merged}`;
+    }
+    return cells.map((cell) => cell === "E" ? "EMPTY" : cell.slice(1));
+  }
+
   function completedSave(game, template, boardKey, board, elapsedMs) {
     const body = JSON.parse(JSON.stringify(template));
     if (body.requestId !== "updateGameState"
@@ -161,7 +272,7 @@
     }
   }
 
-  const api = { queensSave, tangoSave, zipSave, patchesSave, wendSave, sduiResponse, gameUrn, crossclimbState, sudokuState, voyagerSave, voyagerResponse };
+  const api = { queensSave, tangoSave, zipSave, patchesSave, wendSave, sumbreakSave, sduiResponse, gameUrn, crossclimbState, sudokuState, voyagerSave, voyagerResponse };
   root.LinkedInGameRequests = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(globalThis);

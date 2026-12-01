@@ -1,6 +1,6 @@
 # LinkedIn Puzzle Solver
 
-A local Chrome extension that reads LinkedIn's delivered puzzle solutions and submits completed game states by request. It supports Pinpoint, Crossclimb, Mini Sudoku, Queens, Tango, Zip, Patches, and Wend. It never falls back to clicking cells, typing answers, or dragging paths.
+A local Chrome extension that reads LinkedIn's delivered puzzle solutions and submits completed game states by request. It supports Pinpoint, Crossclimb, Mini Sudoku, Queens, Tango, Zip, Patches, Wend, and Sumbreak. It never falls back to clicking cells, typing answers, or dragging paths.
 
 ## Install and use
 
@@ -16,13 +16,13 @@ v0.7.3 was verified using only native Chrome controls on an initially unsolved T
 
 ## Headless server service
 
-The Docker service runs this extension with a separate LinkedIn profile and a daily **4:30 AM Pacific** timer. It includes an SSH-accessible login window, manual runs, and per-game persisted-completion reports. See [service setup and operations](service/README.md).
+The Docker service runs this extension with a separate LinkedIn profile and a daily **12:15 AM Pacific** timer. It includes an SSH-accessible login window, manual runs, and per-game persisted-completion reports. See [service setup and operations](service/README.md).
 
 ## Request paths
 
 Pinpoint, Crossclimb, and Mini Sudoku use Voyager's game-save mutation with the exact game URN supplied by the page, including negative tutorial puzzle ids. A successful response must identify that same resource.
 
-Queens, Tango, Zip, Patches, and Wend use the page's SDUI updateGameState contract. The extension captures the current document's native save, reads its delivered solution from React props, and changes the completion and board-state bindings. It preserves the remaining contract fields and uses milliseconds for SDUI elapsed time. Missing contracts or data stop the solve; no input fallback is attempted.
+Queens, Tango, Zip, Patches, Wend, and Sumbreak use the page's SDUI updateGameState contract. The extension captures the current document's native save, reads puzzle data from React props, and changes the completion and board-state bindings. Queens, Tango, Zip, Patches, and Wend use LinkedIn's delivered solutions; Sumbreak computes a legal merge sequence locally because Numo puzzle data contains only the starting board. The extension preserves the remaining contract fields and uses milliseconds for SDUI elapsed time. Missing contracts or data stop the solve; no input fallback is attempted.
 
 The SDUI save URL includes `sduiid=updateGameState`, which LinkedIn requires to route the action. v0.8.2 fixes HTTP 400 failures caused by omitting this parameter. Diagnostic captures retain this routing identifier while excluding other query parameters except Voyager's `queryId`.
 
@@ -52,7 +52,7 @@ npm run test:e2e
 
 On Linux, install Chromium's system dependencies with `npm exec --prefix e2e -- playwright-core install --with-deps chromium`. Unsupported Ubuntu releases may require `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64`. Reports, JUnit, and traces are written under `e2e/.e2e/`; CI uploads them separately from the extension zip. Tests use deterministic browser actions and assertions, so no model account or API key is required. The suite caps workers at two and creates no HTTP server.
 
-Offline browser coverage includes panel request saves for all eight games, native SDUI contract capture, elapsed-time units and retained bindings, initially unsolved fixture boards followed by completion after automatic and explicit reloads, completed-board skips, guest rejection, HTTP failures, mismatched responses, stale puzzle contracts, missing-contract recovery, unpersisted saves, diagnostic redaction, worker restart, and the service's real extension-message entry point. A blocked default network route ensures these tests cannot send a save to LinkedIn. This extension has no popup or options page; its user entry point is the panel on the game page.
+Offline browser coverage includes panel request saves for all nine games, native SDUI contract capture, elapsed-time units and retained bindings, initially unsolved fixture boards followed by completion after automatic and explicit reloads, completed-board skips, guest rejection, HTTP failures, mismatched responses, stale puzzle contracts, missing-contract recovery, unpersisted saves, diagnostic redaction, worker restart, and the service's real extension-message entry point. A blocked default network route ensures these tests cannot send a save to LinkedIn. This extension has no popup or options page; its user entry point is the panel on the game page.
 
 These fixtures validate extension wiring and request contracts, including reduced puzzle payloads; they do not validate current LinkedIn daily puzzle variants or signed-in live completion. Live acceptance still requires an initially unsolved authenticated board and LinkedIn completion after fresh navigation. No account, daily board, deployed service, or live browser profile is used by this suite.
 

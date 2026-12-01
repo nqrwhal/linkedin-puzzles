@@ -1,6 +1,6 @@
 # Headless daily service
 
-The service runs the actual extension in Playwright's full headless Chromium. It uses a dedicated server-side profile, submits no board input, and runs all eight games sequentially. The Linux user timer runs daily at **04:30 America/Los_Angeles** and catches up after downtime. It does not require a desktop session on the server.
+The service runs the actual extension in Playwright's full headless Chromium. It uses a dedicated server-side profile, submits no board input, and runs all nine games sequentially. The Linux user timer runs daily at **00:15 America/Los_Angeles** and catches up after downtime. It does not require a desktop session on the server.
 
 ## Install
 
@@ -42,7 +42,7 @@ From `~/linkedin-puzzles` on the server:
 ./service/puzzles smoke        # Isolated offline extension integration test
 ```
 
-Reports live in `service/data/latest.json` and `service/data/runs/` (last 30 runs). Each game is marked `solved`, `already_completed`, `failed`, or `login_required`. A successful run requires all eight to be independently verified. Failures do not prevent other games running, except an authentication challenge, which stops the run for manual login. Re-running is safe: completed boards are rechecked without another save.
+Reports live in `service/data/latest.json` and `service/data/runs/` (last 30 runs). Each game is marked `solved`, `already_completed`, `failed`, or `login_required`. A successful run requires all nine to be independently verified. Failures do not prevent other games running, except an authentication challenge, which stops the run for manual login. Re-running is safe: completed boards are rechecked without another save.
 
 The runner opens only Play/Start/Resume/Skip tutorial controls. It never clicks cells, uses hints, types answers, or drags paths. Solve commands go through extension-internal messages. A successful extension message or HTTP response is insufficient: the runner must see LinkedIn's own **See results** control, navigate freshly to that same game, and see persisted completion again. New-account onboarding that cannot reach a board using these controls needs attention in the login window.
 
@@ -57,13 +57,13 @@ systemctl --user start linkedin-puzzles.timer   # Resume
 systemctl --user edit linkedin-puzzles.timer   # Override OnCalendar (clear it first)
 ```
 
-For upgrades, stop any open login window, `git pull --ff-only`, then `./service/puzzles build`. The next run uses the rebuilt image with the same login profile. Run the smoke test and a manual run before relying on a changed save protocol. `install.sh` re-applies the default 04:30 Pacific schedule.
+For upgrades, stop any open login window, `git pull --ff-only`, then `./service/puzzles build`. The next run uses the rebuilt image with the same login profile. Run the smoke test and a manual run before relying on a changed save protocol. `install.sh` re-applies the default 12:15 AM Pacific schedule.
 
 The image and npm dependency are pinned to the same Playwright version. `init` reaps browser processes; shared memory is 1 GB. The container runs as an unprivileged user with no Docker socket or host home mount. The systemd run is limited to 20 minutes; each game has a bounded solve wait. Chromium uses Playwright's container launch defaults.
 
 ## Validation
 
-`npm test` at the repository root covers the extension and service decisions, including rejection of unverified success, one-shot dispatch after a lost response, per-game failure isolation, login stopping, and completed-board skips. `service/puzzles smoke` runs the actual installed extension headlessly against intercepted offline responses in a disposable profile. It is a wiring test, not evidence of a live LinkedIn win. Live acceptance requires initially unsolved signed-in boards and fresh-page persisted completion for all eight games.
+`npm test` at the repository root covers the extension and service decisions, including rejection of unverified success, one-shot dispatch after a lost response, per-game failure isolation, login stopping, and completed-board skips. `service/puzzles smoke` runs the actual installed extension headlessly against intercepted offline responses in a disposable profile. It is a wiring test, not evidence of a live LinkedIn win. Live acceptance requires initially unsolved signed-in boards and fresh-page persisted completion for all nine games.
 
 On October 20, 2026 (Pacific), the rebuilt v0.8.2 service on `yufeihl` completed initially unsolved Queens, Tango, Zip, Patches, and Wend boards after fixing the missing SDUI action-routing parameter. Each completion was independently verified after fresh navigation. Mini Sudoku, Crossclimb, and Pinpoint were already completed and were rechecked without another save. The run through the installed systemd service verified all eight games and exited successfully. All 31 Node tests, 20 offline browser tests, and the rebuilt image's smoke test also passed; the browser fixture reproduced HTTP 400 before the fix.
 

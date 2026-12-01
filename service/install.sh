@@ -20,9 +20,9 @@ SuccessExitStatus=75
 UNIT
 cat > "$HOME/.config/systemd/user/linkedin-puzzles.timer" <<'UNIT'
 [Unit]
-Description=Daily LinkedIn puzzles at 4:30 AM Pacific
+Description=Daily LinkedIn puzzles at 12:15 AM Pacific
 [Timer]
-OnCalendar=*-*-* 04:30:00 America/Los_Angeles
+OnCalendar=*-*-* 00:15:00 America/Los_Angeles
 Persistent=true
 Unit=linkedin-puzzles.service
 [Install]

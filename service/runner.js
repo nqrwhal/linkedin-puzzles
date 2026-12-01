@@ -1,6 +1,6 @@
 'use strict';
 const { extensionCommand } = require('./browser');
-const GAMES = ['mini-sudoku', 'queens', 'tango', 'zip', 'patches', 'wend', 'crossclimb', 'pinpoint'];
+const GAMES = ['mini-sudoku', 'queens', 'tango', 'zip', 'patches', 'wend', 'sumbreak', 'crossclimb', 'pinpoint'];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 class LoginRequired extends Error {
@@ -35,7 +35,7 @@ async function evidence(page, game) {
           .filter(el => !el.closest('#linkedin-logic-solver') && visible(el));
         const completed = controls.some(el => el.textContent.trim() === 'See results');
         const boards = { queens: '#queens-game-board', tango: '#tango-cell-0', zip: '[data-cell-idx]',
-          patches: '[data-cell-idx]', wend: '[data-game-content-root]',
+          patches: '[data-cell-idx]', wend: '[data-game-content-root]', sumbreak: '[data-numo-index]',
           pinpoint: 'input[aria-label="Guess the category..."]' };
         const board = boards[game] ? [...document.querySelectorAll(boards[game])].some(visible)
           : controls.some(el => /^(Clear|Hint|Use a hint|Guess|Submit|Check)$/.test((el.getAttribute('aria-label') || el.textContent).trim()))

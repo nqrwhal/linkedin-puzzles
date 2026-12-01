@@ -45,13 +45,13 @@ function safeCapturedRequests(log) {
 function capturePageGame(gameName) {
   const selectors = { queens: "#queens-game-board", tango: "#tango-cell-0", zip: "[data-cell-idx]", patches: "[data-cell-idx]", wend: "[data-game-content-root]", sumbreak: "[data-numo-index]" };
   if (!selectors[gameName]) return null;
-  const board = document.querySelector(selectors[gameName]);
-  if (!board) return null;
-  let fiber = board[Object.keys(board).find((key) => key.startsWith("__reactFiber$"))];
-  for (let depth = 0; fiber && depth < 20; depth += 1, fiber = fiber.return) {
-    const game = fiber.memoizedProps?.game;
-    if (game?.gameUrn && game?.puzzle) {
-      return JSON.parse(JSON.stringify(game, (_key, value) => typeof value === "bigint" ? String(value) : value));
+  for (const board of document.querySelectorAll(selectors[gameName])) {
+    let fiber = board[Object.keys(board).find((key) => key.startsWith("__reactFiber$"))];
+    for (let depth = 0; fiber && depth < 100; depth += 1, fiber = fiber.return) {
+      const game = fiber.memoizedProps?.game;
+      if (game?.gameUrn && game?.puzzle) {
+        return JSON.parse(JSON.stringify(game, (_key, value) => typeof value === "bigint" ? String(value) : value));
+      }
     }
   }
   return null;
@@ -436,10 +436,18 @@ async function handleMessage(message, sender) {
   }
 
   if (message?.type === "lls-request-context") {
+    const gameName = puzzleRoute(sender.url);
     const results = await chrome.scripting.executeScript({
-      target: { tabId, frameIds: [sender.frameId || 0] }, world: "MAIN", func: capturePageGame, args: [puzzleRoute(sender.url)],
+      target: { tabId, frameIds: [sender.frameId || 0] }, world: "MAIN", func: capturePageGame, args: [gameName],
     });
-    return { ok: true, game: results?.[0]?.result, template: saveContracts.get(tabId) || null };
+    let game = results?.[0]?.result;
+    if (!game) {
+      const frameResults = await chrome.scripting.executeScript({
+        target: { tabId, allFrames: true }, world: "MAIN", func: capturePageGame, args: [gameName],
+      }).catch(() => []);
+      game = frameResults?.find((result) => result.result)?.result || null;
+    }
+    return { ok: true, game, template: saveContracts.get(tabId) || null };
   }
 
   if (message?.type === "lls-capture-start") {

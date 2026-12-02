@@ -82,6 +82,13 @@ async function requestNativeGameSave() {
     let previous;
     for (let hook = fiber.memoizedState, count = 0; hook && count < 300; hook = hook.next, count++) {
       const memo = hook.memoizedState;
+      const first = Array.isArray(memo) ? memo[0] : null;
+      if (typeof first === "function" && /announcementOnAction|isActionExecution/.test(String(first))) {
+        const execute = first({ actions: [action] }, { isActionExecution: true });
+        if (typeof execute !== "function") return false;
+        await execute();
+        return true;
+      }
       if (Array.isArray(memo) && Array.isArray(memo[1]) && memo[1].includes(lifecycle)
         && typeof memo[0]?.func === "function" && typeof previous?.[0] === "function"
         && memo[1].includes(previous[0])) {

@@ -34,3 +34,23 @@ test('changed hook relationships fail closed without running arbitrary callbacks
   assert.equal(f.executions(), 0);
   assert.equal(f.compilations.length, 0);
 });
+test('compiler-style action runner executes only the exact save action', async () => {
+  const save = { $type: 'proto.sdui.actions.core.ServerRequest', value: { requestId: 'updateGameState' } };
+  const lifecycle = { actions: [save] };
+  let executions = 0, compilations = [];
+  const runner = (input, options = {}) => {
+    void options.isActionExecution;
+    compilations.push(input);
+    return async () => { executions++; };
+  };
+  const board = { __reactFiber$test: { memoizedProps: { onDisappear: lifecycle },
+    memoizedState: { memoizedState: [runner, []] } } };
+  const context = vm.createContext({ location: { pathname: '/games/queens/' },
+    document: { querySelector: selector => selector === '#queens-game-board' ? board : null } });
+  vm.runInContext(fn, context);
+  assert.equal(await context.requestNativeGameSave(), true);
+  assert.equal(executions, 1);
+  assert.equal(compilations.length, 1);
+  assert.equal(compilations[0].actions.length, 1);
+  assert.equal(compilations[0].actions[0].value.requestId, 'updateGameState');
+});

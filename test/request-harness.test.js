@@ -48,3 +48,57 @@ test("capture correlates save responses and omits unrelated requests and credent
   assert.doesNotMatch(JSON.stringify(sduiLog), /secret|private|parentSpanId|headers/);
 });
 
+test("save contract capture ignores Zip intro save without overwriting a valid board contract", async () => {
+  let onEvent;
+  const event = () => ({ addListener() {} });
+  const context = vm.createContext({
+    URL, console: { log() {} }, setTimeout: () => 1, clearTimeout() {},
+    chrome: {
+      runtime: { onMessage: event() }, tabs: { onRemoved: event(), onUpdated: event() },
+      storage: { session: { set: async () => {}, get: async () => ({}) } },
+      debugger: {
+        onDetach: event(), onEvent: { addListener(fn) { onEvent = fn; } },
+        sendCommand: async () => ({ body: "{}" }),
+      },
+    },
+  });
+  vm.runInContext(fs.readFileSync(require.resolve("../src/background.js"), "utf8"), context);
+  const introBody = {
+    requestId: "updateGameState",
+    requestedArguments: {
+      payload: {
+        gameTypeId: "6",
+        isZipTwoPuzzlesStart: true,
+        playRecord: { key: "zip-intro-empty-daily-record", namespace: "MemoryNamespace" },
+      },
+    },
+  };
+  const validBody = {
+    requestId: "updateGameState",
+    requestedArguments: {
+      payload: {
+        gameTypeId: "6",
+        isZipTwoPuzzlesStart: false,
+        playRecord: { key: "zipGamePathBinding", namespace: "MemoryNamespace" },
+      },
+    },
+  };
+  const url = "https://www.linkedin.com/flagship-web/rsc-action/actions/server-request?sduiid=updateGameState";
+  await onEvent({ tabId: 12 }, "Network.requestWillBeSent", {
+    requestId: "zip-intro-1", request: { method: "POST", url, postData: JSON.stringify(introBody) },
+  });
+  assert.equal(vm.runInContext("saveContracts.get(12)", context), undefined);
+  assert.equal((await context.capturedRequests(12)).length, 1);
+
+  await onEvent({ tabId: 12 }, "Network.requestWillBeSent", {
+    requestId: "zip-valid", request: { method: "POST", url, postData: JSON.stringify(validBody) },
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("saveContracts.get(12)", context))), validBody);
+
+  await onEvent({ tabId: 12 }, "Network.requestWillBeSent", {
+    requestId: "zip-intro-2", request: { method: "POST", url, postData: JSON.stringify(introBody) },
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("saveContracts.get(12)", context))), validBody);
+  assert.equal((await context.capturedRequests(12)).length, 3);
+});
+

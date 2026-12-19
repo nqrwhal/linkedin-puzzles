@@ -28,6 +28,26 @@ const previousCapture = new Map();
 const CAPTURE_LOG_PREFIX = "llsReqLog";
 const PREVIOUS_CAPTURE_PREFIX = "llsReqLogPrev";
 
+const SDUI_BOARD_KEYS_BY_TYPE = {
+  "3": "queensBoardStateBinding",
+  "4": "wendBoardStateBinding",
+  "5": "tangoBoardStateBinding",
+  "6": "zipGamePathBinding",
+  "8": "patchesBoardStateBinding",
+  "9": "numoBoardStateBinding",
+};
+
+function isReplayableSaveContract(body) {
+  if (body?.requestId !== "updateGameState") return false;
+  const payload = body.requestedArguments?.payload;
+  if (payload?.isZipTwoPuzzlesStart === true) return false;
+  const expectedBoardKey = SDUI_BOARD_KEYS_BY_TYPE[payload?.gameTypeId];
+  if (expectedBoardKey && payload?.playRecord?.key && payload.playRecord.key !== expectedBoardKey) {
+    return false;
+  }
+  return true;
+}
+
 function redactCapture(text) {
   return String(text || "")
     .replace(/urn:li:fsd_game:\([^,]+,/g, "urn:li:fsd_game:(<member>,")
@@ -65,15 +85,30 @@ async function requestNativeGameSave() {
   const board = selectors[route] && document.querySelector(selectors[route]);
   if (!board) return false;
   let fiber = board[Object.keys(board).find(key => key.startsWith("__reactFiber$"))];
-  function findSave(value, depth = 0) {
-    if (!value || typeof value !== "object" || depth > 20) return null;
-    if (value.$type === "proto.sdui.actions.core.ServerRequest"
-      && value.value?.requestId === "updateGameState") return value;
-    for (const child of Object.values(value)) {
-      const action = findSave(child, depth + 1);
-      if (action) return action;
+  const boardKeys = { queens: "queensBoardStateBinding", tango: "tangoBoardStateBinding", zip: "zipGamePathBinding", patches: "patchesBoardStateBinding", wend: "wendBoardStateBinding", sumbreak: "numoBoardStateBinding" };
+  const boardKey = boardKeys[route];
+  function findSave(root) {
+    const actions = [];
+    const seen = new Set();
+    function scan(value, depth = 0) {
+      if (!value || typeof value !== "object" || depth > 20 || seen.has(value)) return;
+      seen.add(value);
+      if (value.$type === "proto.sdui.actions.core.ServerRequest"
+        && value.value?.requestId === "updateGameState") {
+        actions.push(value);
+        return;
+      }
+      for (const child of Object.values(value)) scan(child, depth + 1);
     }
-    return null;
+    scan(root);
+    const valid = actions.filter((action) => {
+      const payload = action.value?.requestedArguments?.payload;
+      if (payload?.isZipTwoPuzzlesStart === true) return false;
+      if (boardKey && payload?.playRecord?.key && payload.playRecord.key !== boardKey) return false;
+      return true;
+    });
+    return valid.find((action) => boardKey && action.value?.requestedArguments?.payload?.playRecord?.key === boardKey)
+      || valid[0] || null;
   }
   for (let depth = 0; fiber && depth < 100; depth++, fiber = fiber.return) {
     const lifecycle = fiber.memoizedProps?.onDisappear;
@@ -542,7 +577,7 @@ chrome.debugger.onEvent.addListener(async (source, method, params) => {
       if (req.postData.includes("updateGameState")) {
         try {
           const body = JSON.parse(req.postData);
-          if (body.requestId === "updateGameState") saveContracts.set(tabId, body);
+          if (isReplayableSaveContract(body)) saveContracts.set(tabId, body);
         } catch {
           // Malformed requests are diagnostic evidence, never replay templates.
         }

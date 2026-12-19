@@ -125,3 +125,31 @@ test("Sumbreak rejects invalid and unsolvable boards", () => {
   assert.throws(() => sumbreakSave(base, template), /no solution/);
   assert.throws(() => sumbreakSave({ ...base, puzzle: { numoGamePuzzle: { gridRows: 1, gridCols: 2, cells: [number(2)] } } }, template), /dimensions/);
 });
+
+test("Zip accepts board-state contract and rejects two-puzzles intro contracts", () => {
+  const { zipSave } = require("../src/requests.js");
+  const zipGame = {
+    gameUrn: { gameTypeId: "6", puzzleId: "642" },
+    puzzle: { trailGamePuzzle: { gridSize: 2, solution: [0, 1, 3, 2] } },
+  };
+  const makeZipTemplate = (payloadOverrides = {}) => {
+    const template = contract("642");
+    template.requestedArguments.payload = {
+      gameTypeId: "6",
+      isZipTwoPuzzlesStart: false,
+      playRecord: { key: "zipGamePathBinding", namespace: "MemoryNamespace" },
+      ...payloadOverrides,
+    };
+    for (const states of [template.states, template.requestedArguments.states]) {
+      states[2].key = "zipGamePathBinding";
+      states[2].value = [];
+    }
+    return template;
+  };
+  const result = zipSave(zipGame, makeZipTemplate());
+  for (const states of [result.states, result.requestedArguments.states]) {
+    assert.deepEqual(states.find((entry) => entry.key === "zipGamePathBinding").value, ["0", "1", "3", "2"]);
+  }
+  assert.throws(() => zipSave(zipGame, makeZipTemplate({ isZipTwoPuzzlesStart: true })), /does not bind/);
+  assert.throws(() => zipSave(zipGame, makeZipTemplate({ playRecord: { key: "zip-intro-empty-daily-record", namespace: "MemoryNamespace" } })), /does not bind/);
+});

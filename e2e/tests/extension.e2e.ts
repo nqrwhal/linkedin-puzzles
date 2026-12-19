@@ -69,6 +69,17 @@ test('stale native contract rejects another puzzle without a completed save', as
   expect(f.stats().navigations).toBe(1);
 });
 
+test('zip: skips two-puzzles intro branch and saves using zipGamePathBinding', async ({ browser }) => {
+  const f = await fixture(browser, 'zip', { zipIntroBranch: true });
+  await browser.goto('/games/zip/');
+  await browser.locator('.lls__solve').click();
+  await expect(browser.locator('.lls__status')).toHaveText('Solved by request. Verified after reload.');
+  await expect(browser.locator('main a')).toHaveText('See results');
+  expect(f.stats().initialSaves).toBe(1);
+  expect(f.stats().saves).toBe(1);
+  expect(await browser.evaluate(() => sessionStorage.getItem('fixtureBoardInput'))).toBe(null);
+});
+
 test('changed native hooks fail closed after exactly one recovery reload', async ({ browser }) => {
   const f = await fixture(browser, 'zip', { brokenNative: true });
   await browser.goto('/games/zip/');

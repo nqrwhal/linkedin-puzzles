@@ -179,9 +179,14 @@
 
   function completedSave(game, template, boardKey, board, elapsedMs) {
     const body = JSON.parse(JSON.stringify(template));
+    const payload = body.requestedArguments?.payload;
     if (body.requestId !== "updateGameState"
-      || body.requestedArguments?.payload?.gameTypeId !== game.gameUrn.gameTypeId) {
+      || payload?.gameTypeId !== game.gameUrn.gameTypeId) {
       throw new Error("Captured request does not belong to this game.");
+    }
+    if (payload?.isZipTwoPuzzlesStart === true
+      || (payload?.playRecord?.key && payload.playRecord.key !== boardKey)) {
+      throw new Error("Captured request does not bind this game's board state.");
     }
     for (const states of [body.states, body.requestedArguments.states]) {
       if (!Array.isArray(states)) throw new Error("Captured request has no state bindings.");

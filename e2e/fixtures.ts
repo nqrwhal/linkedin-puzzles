@@ -40,6 +40,7 @@ function template(game: Game) {
 
 export async function fixture(browser: Browser, game: Game, options: {
   guest?: boolean; hiddenResults?: boolean; hiddenFrame?: boolean; brokenNative?: boolean; staleContract?: boolean;
+  zipIntroBranch?: boolean;
   mode?: 'http-error' | 'wrong-resource' | 'no-persistence';
 } = {}) {
   let saved = false, saves = 0, initialSaves = 0, navigations = 0;
@@ -80,6 +81,12 @@ export async function fixture(browser: Browser, game: Game, options: {
       expect(body.requestedArguments.payload.gameTypeId).toBe(ids[game]);
       const complete = body.states.find((s: any) => s.key === 'gameBoardHasWon').value;
       if (complete) {
+        if (options.zipIntroBranch && (body.requestedArguments.payload.isZipTwoPuzzlesStart === true
+          || body.requestedArguments.payload.playRecord?.key !== boardKeys[game])) {
+          return route.fulfill({ status: 200,
+            body: '0:' + JSON.stringify({ response: { errors: [{ message: 'Invalid playRecord' }] } }) + '\n',
+            contentType: 'text/x-component' });
+        }
         for (const states of [body.states, body.requestedArguments.states]) {
           const values = Object.fromEntries(states.map((s: any) => [s.key, s.value]));
           expect(values.gameBoardHasWon).toBe(true);
@@ -102,19 +109,41 @@ export async function fixture(browser: Browser, game: Game, options: {
     if (method !== 'GET' || !url.includes(`/games/${game}/`)) return route.abort();
     navigations++;
     const contract = template(game);
+    if (options.zipIntroBranch && game === 'zip') {
+      (contract.requestedArguments.payload as Record<string, unknown>).isZipTwoPuzzlesStart = false;
+      (contract.requestedArguments.payload as Record<string, unknown>).playRecord = {
+        key: 'zipGamePathBinding', namespace: 'MemoryNamespace',
+      };
+    }
     if (options.staleContract) for (const states of [contract.states, contract.requestedArguments.states]) {
       (states.find(s => s.key === 'gameBoardPuzzleId')!.value as { value: string }).value = '-998';
     }
+    const introContract = options.zipIntroBranch && game === 'zip'
+      ? {
+          ...structuredClone(contract),
+          requestedArguments: {
+            ...structuredClone(contract.requestedArguments),
+            payload: {
+              ...structuredClone(contract.requestedArguments.payload),
+              isZipTwoPuzzlesStart: true,
+              playRecord: { key: 'zip-intro-empty-daily-record', namespace: 'MemoryNamespace' },
+            },
+          },
+        }
+      : null;
     const delivered = { gameUrn: { gameTypeId: ids[game], puzzleId: '-999' }, puzzle: puzzles[game] };
     // Fixtures reproduce page-provided data/hooks, never inject the extension scripts.
     const pageScript = boardKeys[game] ? `
       const board = document.querySelector('main > div');
       const save = {$type:'proto.sdui.actions.core.ServerRequest',value:${JSON.stringify(contract)}};
-      const lifecycle = {actions:[{$type:'proto.sdui.actions.core.SetState'},save]};
+      ${introContract ? `const introSave = {$type:'proto.sdui.actions.core.ServerRequest',value:${JSON.stringify(introContract)}};
+      const lifecycle = {actions:[{$type:'proto.sdui.actions.core.SetState'},{value:{whenTrue:{actions:[{value:{whenTrue:{actions:[introSave]},whenFalse:{actions:[save]}}}]}}}]};
+      const allowed = [save, introSave];` : `const lifecycle = {actions:[{$type:'proto.sdui.actions.core.SetState'},save]};
+      const allowed = [save];`}
       const compile = input => {
-        if(input.actions.length !== 1 || input.actions[0] !== save) throw Error('Whole lifecycle must never run');
+        if(input.actions.length !== 1 || !allowed.includes(input.actions[0])) throw Error('Whole lifecycle must never run');
         return () => fetch('/flagship-web/rsc-action/actions/server-request?sduiid=updateGameState', {
-          method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(save.value)});
+          method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input.actions[0].value)});
       };
       board.__reactFiber$fixture = {memoizedProps:{game:${JSON.stringify(delivered)},onDisappear:lifecycle},
         memoizedState:{memoizedState:[compile,[]],next:{memoizedState:[{func(){throw Error('Lifecycle');}},${options.brokenNative ? '[]' : '[lifecycle,compile]'}]}}};

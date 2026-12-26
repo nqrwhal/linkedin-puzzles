@@ -114,6 +114,65 @@ test("Sumbreak solves LinkedIn puzzle 13 into one final tile", () => {
   }
 });
 
+test("Sumbreak solves LinkedIn puzzle 38 (5x5) quickly into one final tile", () => {
+  const { sumbreakSave } = require("../src/requests.js");
+  const number = (number) => ({ cellType: "NumoCellType_NUMBER", cellSteamType: "NumoCellSteamType_UNKNOWN", number });
+  const puzzle = { numoGamePuzzle: { gridRows: 5, gridCols: 5, cells: [
+    2, 1, 1, 1, 2,
+    8, 1, 2, 1, 2,
+    16, 1, 1, 1, 8,
+    16, 32, 64, 16, 8,
+    16, 32, 8, 8, 8,
+  ].map(number) } };
+  const template = contract("38");
+  template.requestedArguments.payload.gameTypeId = "9";
+  for (const states of [template.states, template.requestedArguments.states]) {
+    states[2].key = "numoBoardStateBinding";
+    states.push({ key: "gameBoardTimeElapsed", value: { type: "bigint", value: "0" } });
+  }
+  const started = Date.now();
+  const result = sumbreakSave({ gameUrn: { gameTypeId: "9", puzzleId: "38" }, puzzle }, template, 2000);
+  assert.ok(Date.now() - started < 1800);
+  for (const states of [result.states, result.requestedArguments.states]) {
+    const board = states.find((entry) => entry.key === "numoBoardStateBinding").value;
+    assert.equal(board.length, 25);
+    assert.deepEqual(board.filter((cell) => cell !== "EMPTY"), ["256"]);
+    assert.equal(states.find((entry) => entry.key === "gameBoardTimeElapsed").value.value, "2000");
+  }
+});
+
+test("Sumbreak handles increasing and non-increasing ADD/MULTIPLY wildcards", () => {
+  const { sumbreakSave } = require("../src/requests.js");
+  const number = (number) => ({ cellType: "NumoCellType_NUMBER", cellSteamType: "NumoCellSteamType_UNKNOWN", number });
+  const add = (operand) => ({ cellType: "NumoCellType_WILDCARD", cellSteamType: "NumoCellSteamType_UNKNOWN",
+    wildcard: { operation: "NumoWildcardOperation_ADD", operand } });
+  const multiply = (operand) => ({ cellType: "NumoCellType_WILDCARD", cellSteamType: "NumoCellSteamType_UNKNOWN",
+    wildcard: { operation: "NumoWildcardOperation_MULTIPLY", operand } });
+  const makeTemplate = (id) => {
+    const template = contract(id);
+    template.requestedArguments.payload.gameTypeId = "9";
+    for (const states of [template.states, template.requestedArguments.states]) {
+      states[2].key = "numoBoardStateBinding";
+      states.push({ key: "gameBoardTimeElapsed", value: { type: "bigint", value: "0" } });
+    }
+    return template;
+  };
+  const incPuzzle = { numoGamePuzzle: { gridRows: 1, gridCols: 3, cells: [number(1), add(1), number(2)] } };
+  const incResult = sumbreakSave({ gameUrn: { gameTypeId: "9", puzzleId: "100" }, puzzle: incPuzzle }, makeTemplate("100"), 1000);
+  const incBoard = incResult.states.find((entry) => entry.key === "numoBoardStateBinding").value;
+  assert.deepEqual(incBoard.filter((cell) => cell !== "EMPTY"), ["4"]);
+
+  const decPuzzle = { numoGamePuzzle: { gridRows: 1, gridCols: 3, cells: [number(3), add(-1), number(2)] } };
+  const decResult = sumbreakSave({ gameUrn: { gameTypeId: "9", puzzleId: "101" }, puzzle: decPuzzle }, makeTemplate("101"), 1000);
+  const decBoard = decResult.states.find((entry) => entry.key === "numoBoardStateBinding").value;
+  assert.deepEqual(decBoard.filter((cell) => cell !== "EMPTY"), ["4"]);
+
+  const mulOnePuzzle = { numoGamePuzzle: { gridRows: 1, gridCols: 3, cells: [number(2), multiply(1), number(2)] } };
+  const mulOneResult = sumbreakSave({ gameUrn: { gameTypeId: "9", puzzleId: "102" }, puzzle: mulOnePuzzle }, makeTemplate("102"), 1000);
+  const mulOneBoard = mulOneResult.states.find((entry) => entry.key === "numoBoardStateBinding").value;
+  assert.deepEqual(mulOneBoard.filter((cell) => cell !== "EMPTY"), ["4"]);
+});
+
 test("Sumbreak rejects invalid and unsolvable boards", () => {
   const { sumbreakSave } = require("../src/requests.js");
   const number = (number) => ({ cellType: "NumoCellType_NUMBER", cellSteamType: "NumoCellSteamType_UNKNOWN", number });
@@ -123,6 +182,12 @@ test("Sumbreak rejects invalid and unsolvable boards", () => {
   template.requestedArguments.payload.gameTypeId = "9";
   for (const states of [template.states, template.requestedArguments.states]) states[2].key = "numoBoardStateBinding";
   assert.throws(() => sumbreakSave(base, template), /no solution/);
+  assert.throws(() => sumbreakSave({ ...base, puzzle: { numoGamePuzzle: { gridRows: 1, gridCols: 4,
+    cells: [number(2), number(1), number(1), number(2)] } } }, template), /no solution/);
+  assert.throws(() => sumbreakSave({ ...base, puzzle: { numoGamePuzzle: { gridRows: 1, gridCols: 3,
+    cells: [number(1), number(1), number(1)] } } }, template), /no solution/);
+  assert.throws(() => sumbreakSave({ ...base, puzzle: { numoGamePuzzle: { gridRows: 1, gridCols: 3,
+    cells: [number(1), number(1), number(4)] } } }, template), /no solution/);
   assert.throws(() => sumbreakSave({ ...base, puzzle: { numoGamePuzzle: { gridRows: 1, gridCols: 2, cells: [number(2)] } } }, template), /dimensions/);
 });
 

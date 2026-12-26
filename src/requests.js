@@ -99,20 +99,10 @@
     return Number.isSafeInteger(result) && result >= 1 ? result : null;
   }
 
-  function connectedSumbreakCells(cells, width) {
-    const occupied = cells.flatMap((cell, index) => cell === "E" ? [] : [index]);
-    if (occupied.length < 2) return true;
-    const seen = new Set([occupied[0]]);
-    const stack = [occupied[0]];
-    while (stack.length) {
-      const index = stack.pop();
-      for (const neighbor of [index - width, index + width, index % width ? index - 1 : -1, (index + 1) % width ? index + 1 : -1]) {
-        if (neighbor < 0 || neighbor >= cells.length || cells[neighbor] === "E" || seen.has(neighbor)) continue;
-        seen.add(neighbor);
-        stack.push(neighbor);
-      }
-    }
-    return seen.size === occupied.length;
+  function sumbreakOddPart(value) {
+    let n = value;
+    while (n > 0 && n % 2 === 0) n /= 2;
+    return n;
   }
 
   function solveSumbreak(puzzle) {
@@ -122,54 +112,199 @@
       || !Array.isArray(puzzle.cells) || puzzle.cells.length !== rows * width) {
       throw new Error("Sumbreak delivered invalid board dimensions.");
     }
+    const n = rows * width;
     const initial = puzzle.cells.map(sumbreakCell);
-    const deadline = Date.now() + 1800;
+    const neighbors = Array.from({ length: n }, (_, index) => {
+      const list = [];
+      if (index - width >= 0) list.push(index - width);
+      if (index + width < n) list.push(index + width);
+      if (index % width > 0) list.push(index - 1);
+      if ((index + 1) % width > 0) list.push(index + 1);
+      return list;
+    });
+
+    function analyzeSumbreakGraph(cells, occupiedCount) {
+      let start = -1;
+      for (let i = 0; i < n; i += 1) {
+        if (cells[i] !== "E") {
+          start = i;
+          break;
+        }
+      }
+      if (start === -1) return null;
+      const disc = new Int32Array(n).fill(-1);
+      const low = new Int32Array(n);
+      const isCut = new Uint8Array(n);
+      let timer = 0;
+
+      function dfs(u, parent) {
+        disc[u] = timer;
+        low[u] = timer;
+        timer += 1;
+        let children = 0;
+        for (const v of neighbors[u]) {
+          if (cells[v] === "E") continue;
+          if (disc[v] === -1) {
+            children += 1;
+            dfs(v, u);
+            if (low[v] < low[u]) low[u] = low[v];
+            if (parent !== -1 && low[v] >= disc[u]) isCut[u] = 1;
+          } else if (v !== parent && disc[v] < low[u]) {
+            low[u] = disc[v];
+          }
+        }
+        if (parent === -1 && children > 1) isCut[u] = 1;
+      }
+
+      dfs(start, -1);
+      return timer === occupiedCount ? isCut : null;
+    }
+
+    const deadline = Date.now() + 8000;
     const memo = new Set();
     let nodes = 0;
 
-    function search(cells) {
+    function search(cells, occupied) {
       nodes += 1;
       if ((nodes & 1023) === 0 && Date.now() > deadline) throw new Error("Sumbreak solver could not find a solution quickly enough.");
-      const occupied = cells.reduce((count, cell) => count + (cell === "E" ? 0 : 1), 0);
       if (occupied === 1) {
         const last = cells.find((cell) => cell !== "E");
         return last?.startsWith("N") ? [] : null;
       }
       const key = cells.join(",");
       if (memo.has(key)) return null;
-      if (!connectedSumbreakCells(cells, width)) {
+
+      let minVal = Infinity;
+      let numCount = 0;
+      let wildCount = 0;
+      let allStrictlyInc = true;
+      let hasOddChangingWild = false;
+      let firstOdd = 0;
+      let sameOdd = true;
+      let scaledSum = 0n;
+
+      for (let i = 0; i < n; i += 1) {
+        const cell = cells[i];
+        if (cell === "E") continue;
+        if (cell.startsWith("N")) {
+          const value = Number(cell.slice(1));
+          numCount += 1;
+          if (value < minVal) minVal = value;
+          const odd = sumbreakOddPart(value);
+          if (firstOdd === 0) firstOdd = odd;
+          else if (odd !== firstOdd) sameOdd = false;
+          if (sameOdd) scaledSum += BigInt(value / firstOdd);
+        } else {
+          wildCount += 1;
+          const operand = Number(cell.slice(1));
+          if (cell.startsWith("M")) {
+            if (operand <= 1) allStrictlyInc = false;
+            if (sumbreakOddPart(operand) !== 1) hasOddChangingWild = true;
+          } else {
+            if (operand <= 0) allStrictlyInc = false;
+            hasOddChangingWild = true;
+          }
+        }
+      }
+
+      if (numCount === 0) {
         memo.add(key);
         return null;
       }
-      const moves = [];
-      for (let source = 0; source < cells.length; source += 1) {
-        if (cells[source] === "E") continue;
-        for (const destination of [source - width, source + width, source % width ? source - 1 : -1, (source + 1) % width ? source + 1 : -1]) {
-          if (destination < 0 || destination >= cells.length || cells[destination] === "E") continue;
-          const merged = mergedSumbreakCell(cells[source], cells[destination]);
-          if (merged !== null) moves.push({ source, destination, merged });
+      if (!hasOddChangingWild && !sameOdd) {
+        memo.add(key);
+        return null;
+      }
+      if (wildCount === 0 && (scaledSum === 0n || (scaledSum & (scaledSum - 1n)) !== 0n)) {
+        memo.add(key);
+        return null;
+      }
+
+      const isCut = analyzeSumbreakGraph(cells, occupied);
+      if (!isCut) {
+        memo.add(key);
+        return null;
+      }
+
+      if (wildCount === 0) {
+        const minStr = `N${minVal}`;
+        const seen = new Uint8Array(n);
+        for (let i = 0; i < n; i += 1) {
+          if (cells[i] !== minStr || seen[i]) continue;
+          let compSize = 0;
+          const stack = [i];
+          seen[i] = 1;
+          while (stack.length) {
+            const u = stack.pop();
+            compSize += 1;
+            for (const v of neighbors[u]) {
+              if (cells[v] === minStr && !seen[v]) {
+                seen[v] = 1;
+                stack.push(v);
+              }
+            }
+          }
+          if (compSize % 2 !== 0) {
+            memo.add(key);
+            return null;
+          }
         }
       }
+
+      const moves = [];
+      if (allStrictlyInc) {
+        const minStr = `N${minVal}`;
+        let bestMoves = null;
+        for (let u = 0; u < n; u += 1) {
+          if (cells[u] !== minStr) continue;
+          const uMoves = [];
+          for (const v of neighbors[u]) {
+            if (cells[v] === "E") continue;
+            const merged = mergedSumbreakCell(cells[u], cells[v]);
+            if (merged === null) continue;
+            if (!isCut[u]) uMoves.push({ source: u, destination: v, merged });
+            if (!isCut[v]) uMoves.push({ source: v, destination: u, merged });
+          }
+          if (uMoves.length === 0) {
+            memo.add(key);
+            return null;
+          }
+          if (bestMoves === null || uMoves.length < bestMoves.length) {
+            bestMoves = uMoves;
+          }
+        }
+        moves.push(...bestMoves);
+      } else {
+        for (let u = 0; u < n; u += 1) {
+          if (cells[u] === "E" || isCut[u]) continue;
+          for (const v of neighbors[u]) {
+            if (cells[v] === "E") continue;
+            const merged = mergedSumbreakCell(cells[u], cells[v]);
+            if (merged !== null) moves.push({ source: u, destination: v, merged });
+          }
+        }
+      }
+
       moves.sort((a, b) => {
         const aPair = cells[a.source].startsWith("N") && cells[a.destination].startsWith("N");
         const bPair = cells[b.source].startsWith("N") && cells[b.destination].startsWith("N");
-        return (aPair === bPair ? 0 : aPair ? -1 : 1) || b.merged - a.merged;
+        return (aPair === bPair ? 0 : aPair ? -1 : 1) || a.merged - b.merged;
       });
       for (const move of moves) {
         const next = cells.slice();
         next[move.source] = "E";
         next[move.destination] = `N${move.merged}`;
-        const solution = search(next);
+        const solution = search(next, occupied - 1);
         if (solution) return [move, ...solution];
       }
       memo.add(key);
       return null;
     }
 
-
-    const solution = search(initial);
+    const occupied = initial.reduce((count, cell) => count + (cell === "E" ? 0 : 1), 0);
+    const solution = search(initial, occupied);
     if (!solution) throw new Error("Sumbreak board has no solution the solver could find.");
-    let cells = initial.slice();
+    const cells = initial.slice();
     for (const move of solution) {
       cells[move.source] = "E";
       cells[move.destination] = `N${move.merged}`;
